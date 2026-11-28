@@ -1,4 +1,4 @@
-// The token radar's model, radar-2: one snapshot of the protocol universe in, one ranked board out.
+// The token radar's model, radar-4: one snapshot of the protocol universe in, one ranked board out.
 //
 // The board covers every slug in the snapshot's watchlist (the floor, never a ceiling) and adds
 // pre-token protocols below the watchlist floor: the early rows the radar exists to find. A protocol
@@ -82,7 +82,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-3';
+export const MODEL_VERSION = 'radar-4';
 
 /** How many pre-token protocols below the watchlist floor the early radar carries, by TVL.
  * This is a cap, not a promise: the snapshot holds only 186 rankable pre-token protocols
@@ -542,9 +542,10 @@ function tierLabel(p: SnapshotProtocol): string {
 /**
  * A protocol's farm plan: seven steps, each an action with a cost and a time. The plan is derived
  * from the protocol's own record (category, chains, TVL, age), never from a hand-written list of
- * names. Step 2 is the category's primary action, step 3 its complementary second action, step 4
- * its weekly action, step 5 the hold with its age and TVL reason, and step 7 tells the farmer
- * how to unwind in the category's own terms instead of leaving them stuck.
+ * names. Step 1 names the protocol's first chain, step 2 is the category's primary action, step 3
+ * its complementary second action, step 4 its weekly action, step 5 the hold with its age and TVL
+ * reason, step 6 the claim check on the protocol's own page, and step 7 tells the farmer how to
+ * unwind in the category's own terms instead of leaving them stuck.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
@@ -553,7 +554,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const gas = capital >= 150 ? 8 : 4;
   return [
     {
-      text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
+      text: `Use a fresh wallet on ${chain} that holds only the funds you plan to farm, and keep its seed phrase offline.`,
       cost: 'under $3 of gas for the first transaction',
       time: '5 minutes',
     },
@@ -578,7 +579,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: `${hold} days`,
     },
     {
-      text: `Before you claim anything, open ${p.name}'s own points or rewards page from its official site and claim only from the link it publishes.`,
+      text: `Before you claim anything, open ${p.name}'s own points or rewards page by typing its official site address yourself and claim only from the link it publishes — never from a link sent to you in a message or a post.`,
       cost: 'no fee to check, and never pay to claim',
       time: '10 minutes',
     },
