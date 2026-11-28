@@ -128,6 +128,14 @@ tr:nth-child(-n+3) .rank-badge { background: var(--accent); border-color: var(--
 .implied { display: flex; align-items: center; gap: var(--step-2); }
 .status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.verdict {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 76px;
+  padding: 2px 8px; border-radius: 12px; font-family: var(--font-num); font-size: 11px; font-weight: 700;
+  white-space: nowrap;
+}
+.verdict-farm { background: var(--accent-soft); color: var(--accent); }
+.verdict-marginal { background: #f7ecd4; color: var(--gold); }
+.verdict-skip { background: #f7e3e0; color: var(--negative); }
 
 .model { margin-top: var(--step-4); padding: var(--step-5); display: grid; gap: var(--step-3); }
 .formula { font-family: var(--font-num); font-size: 13px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
