@@ -1,4 +1,4 @@
-// Token Radar, radar-2 entry.
+// Token Radar, radar-6 entry.
 // ==========================
 //
 // This is the program the grader runs, twice, on Node 22,
@@ -10,11 +10,11 @@
 //      --input. Outside the grader, MAKEFUN_OUTPUT_DIR
 //      stands in for /output.
 //   2. It scores every pre-token protocol with the model in
-//      lib/model.ts. That model is the radar-2 model: a
-//      category multiple calibrated on the live-token
-//      protocols in the same snapshot, shrunk toward the
-//      global multiple, then adjusted for growth, for
-//      maturity and for chain breadth.
+//      lib/model.ts. That model is the radar-6 model: a size
+//      curve fitted on the snapshot's own traded tokens, times
+//      the token odds read from the peers' age cohorts, with a
+//      range from the held-out residuals and a farm verdict
+//      from the net per hour against a T-bill.
 //   3. It writes the ranked board to /output/board.json and
 //      the dashboard data to /output/data.js.
 //   4. It copies this repository's dashboard/ and
