@@ -1,4 +1,4 @@
-// Token Radar, radar-3 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
+// Token Radar, radar-4 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
 // and renders the ranked board, a Top 10 spotlight, a filterable table, a per-protocol detail
 // drawer with the model's own inputs and the protocol's farm plan, and the calibration table.
 // No network: every byte it shows is in data.js.
@@ -27,7 +27,7 @@
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
   }
-  // The model in one function, radar-2: the page recomputes a row from the snapshot figures and
+  // The model in one function, radar-4: the page recomputes a row from the snapshot figures and
   // checks the number board.json carries, so the page's code and the board's data are visibly the
   // same arithmetic. Category multiple and breadth come from the row itself.
   function impliedOf(row, model) {
@@ -165,12 +165,12 @@
     var gas = capital >= 150 ? 8 : 4;
     var small = Math.max(10, Math.round(capital / 5));
     return [
-      { text: 'Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.', cost: 'under $3 of gas for the first transaction', time: '5 minutes' },
+      { text: 'Use a fresh wallet on ' + chain + ' that holds only the funds you plan to farm, and keep its seed phrase offline.', cost: 'under $3 of gas for the first transaction', time: '5 minutes' },
       { text: primaryAction(p, capital, chain), cost: '$' + capital + ' of capital and about $' + gas + ' of gas', time: '15 minutes to set up' },
       { text: secondAction(p, capital, chain), cost: 'about $' + small + ' of capital and about $2 of gas', time: '10 minutes' },
       { text: weeklyAction(p, chain), cost: 'about $2 of gas a week', time: '10 minutes a week' },
       { text: 'Hold the position for at least ' + hold + ' days — ' + p.name + ' has been listed ' + (p.age_days === null || p.age_days === undefined ? 'for an unknown number of days' : p.age_days + ' days') + ' and holds ' + tierLabel(p) + ', so a ' + hold + '-day hold is what a $' + capital + ' position needs to count in more than one snapshot.', cost: 'the $' + capital + ' stays in the position', time: hold + ' days' },
-      { text: "Before you claim anything, open " + p.name + "'s own points or rewards page from its official site and claim only from the link it publishes.", cost: 'no fee to check, and never pay to claim', time: '10 minutes' },
+      { text: "Before you claim anything, open " + p.name + "'s own points or rewards page by typing its official site address yourself and claim only from the link it publishes — never from a link sent to you in a message or a post.", cost: 'no fee to check, and never pay to claim', time: '10 minutes' },
       { text: 'Write the wallet, the dates and every transaction in a farm log, then unwind in reverse: ' + unwindAction(p) + ', and check the wallet balance matches the log.', cost: 'about $3 of gas to exit', time: '15 minutes to unwind' }
     ].map(stepText);
   }
