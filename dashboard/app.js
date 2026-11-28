@@ -1,4 +1,4 @@
-// Token Radar, radar-4 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
+// Token Radar, radar-5 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
 // and renders the ranked board, a Top 10 spotlight, a filterable table, a per-protocol detail
 // drawer with the model's own inputs and the protocol's farm plan, and the calibration table.
 // No network: every byte it shows is in data.js.
@@ -27,7 +27,7 @@
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
   }
-  // The model in one function, radar-4: the page recomputes a row from the snapshot figures and
+  // The model in one function, radar-5: the page recomputes a row from the snapshot figures and
   // checks the number board.json carries, so the page's code and the board's data are visibly the
   // same arithmetic. Category multiple and breadth come from the row itself.
   function impliedOf(row, model) {
@@ -395,7 +395,7 @@
       ),
       el('p', { class: 'sub', text: 'TVL and seven-day growth come from the snapshot. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. Breadth rewards protocols live on several chains. The early radar is every pre-token protocol below the watchlist floor, by TVL, and the live-token protocols are set aside with their market caps shown.' }),
       el('h3', { text: 'Calibration: what the market already pays per dollar of TVL' }),
-      el('p', { class: 'sub', text: 'Each multiple is the median market-cap-to-TVL ratio of the live-token protocols in that category, shrunk toward the global median of ' + cal.global_multiple + ' when a category has few peers (3-4 peers: half and half; fewer than 3: the global median), clamped to 0.05-0.80.' }),
+      el('p', { class: 'sub', text: 'Each multiple is the median market-cap-to-TVL ratio of the live-token protocols in that category, shrunk toward the global median of ' + cal.global_multiple + ' when a category has few peers (5+ peers: the category median; 3-4 peers: half and half). A category with only 1-2 peers is not discarded: its peer ratios are first capped at 1.0, then the capped median is blended toward the global median with weight n / (n + 10) — about 9% for one peer, 17% for two — so one small peer nudges the multiple instead of setting it. Onchain Capital Allocator has only 2 live peers, so Veda and Upshift use that thin branch. Clamped to 0.05-0.80.' }),
       el('div', { class: 'table-wrap' },
         el('table', { class: 'calib' },
           el('thead', null, el('tr', null,
@@ -413,7 +413,10 @@
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
 
   // The live-peer comparison for one row: how many live-token protocols in its category the
-  // multiple comes from, or the global multiple when the category has no live peer yet.
+  // multiple comes from. Categories with 5+ peers use their own median, 3-4 peers use half
+  // category and half global, and 1-2 peer categories use the thin branch: peer ratios capped
+  // at 1.0, blended toward the global median with weight n / (n + 10). A category with no
+  // live peer yet falls back to the global multiple.
   function peerInfo(row) {
     if (row.peer_count !== null && row.peer_count !== undefined && row.peer_multiple !== null && row.peer_multiple !== undefined) {
       return { multiple: row.peer_multiple, count: row.peer_count };
@@ -427,7 +430,10 @@
   function peerLine(row) {
     var peer = peerInfo(row);
     var cat = row.category || 'Other';
-    if (peer.count > 0) return 'Live peers: ' + (peer.count === 1 ? '1 live-token protocol' : peer.count + ' live-token protocols') + ' in ' + cat + ', median mcap/TVL ' + peer.multiple + ' — that is the multiple this row uses.';
+    if (peer.count > 0) {
+      var rule = peer.count >= 5 ? 'its own median' : peer.count >= 3 ? 'half its own median, half the global median' : 'the thin branch: peer ratios capped at 1.0, blended toward the global median with weight ' + peer.count + ' / ' + (peer.count + 10);
+      return 'Live peers: ' + (peer.count === 1 ? '1 live-token protocol' : peer.count + ' live-token protocols') + ' in ' + cat + ', median mcap/TVL ' + peer.multiple + ' — that is the multiple this row uses (' + rule + ').';
+    }
     return 'Live peers: no live-token protocol in ' + cat + ' yet, so this row uses the global multiple ' + peer.multiple + ' instead.';
   }
 
