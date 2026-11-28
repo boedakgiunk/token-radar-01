@@ -1,4 +1,4 @@
-/* Token Radar, radar-2 theme. A refined light theme: one deep-green accent, warm paper
+/* Token Radar, radar-3 theme. A refined light theme: one deep-green accent, warm paper
    canvas, hairline borders, tabular numerals for every figure. The palette, radii and type
    families are the whole style; everything else is spacing and a hairline. */
 :root {
@@ -31,12 +31,12 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font: 400 15px/1.5 var(--font-body);
+  font: 400 14px/1.45 var(--font-body);
   text-wrap: pretty;
 }
 h1, h2, h3 { margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
-h1 { font-size: 30px; line-height: 1.15; font-weight: 650; }
-h2 { font-size: 20px; line-height: 1.2; font-weight: 650; }
+h1 { font-size: 22px; line-height: 1.15; font-weight: 650; }
+h2 { font-size: 18px; line-height: 1.2; font-weight: 650; }
 h3 { font-size: 16px; line-height: 1.25; font-weight: 650; }
 p { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
@@ -49,17 +49,17 @@ a { color: var(--accent); }
 .skip:focus { left: var(--step-4); top: var(--step-4); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.shell { max-width: 1320px; margin: 0 auto; padding: var(--step-5) var(--step-6) var(--step-7); }
+.shell { max-width: 1320px; margin: 0 auto; padding: var(--step-4) var(--step-6) var(--step-7); }
 .top {
   display: flex; align-items: flex-start; justify-content: space-between; gap: var(--step-5);
-  padding-bottom: var(--step-4); border-bottom: 1px solid var(--border);
+  padding-bottom: var(--step-2); border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; gap: var(--step-3); }
 .mark { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); flex: none; }
 .brand-name { font-family: var(--font-num); font-size: 13px; letter-spacing: 0.02em; color: var(--muted); }
 .top-meta { display: flex; flex-wrap: wrap; gap: var(--step-3); justify-content: flex-end; color: var(--muted); font-size: 13px; }
 .top-meta span { white-space: nowrap; }
-.lede { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr); gap: var(--step-6); padding: var(--step-6) 0 var(--step-5); }
+.lede { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr); gap: var(--step-6); padding: var(--step-2) 0 var(--step-2); }
 .lede p { color: var(--muted); max-width: 62ch; margin-top: var(--step-2); }
 .facts { display: grid; gap: var(--step-2); align-content: start; border-left: 1px solid var(--border); padding-left: var(--step-5); }
 .fact { display: flex; align-items: baseline; justify-content: space-between; gap: var(--step-3); }
@@ -67,13 +67,13 @@ a { color: var(--accent); }
 .fact span { color: var(--muted); font-size: 13px; }
 
 /* Top 10 spotlight: one card per protocol, rank badge up front, implied value in numerals. */
-.spotlight { padding-bottom: var(--step-5); }
+.spotlight { padding-bottom: var(--step-3); }
 .spotlight h2 { margin-bottom: var(--step-1); }
-.spotlight .sub { margin-bottom: var(--step-3); }
-.spot-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--step-3); }
+.spotlight .sub { margin-bottom: var(--step-2); }
+.spot-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--step-2); }
 .spot-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel);
-  padding: var(--step-4); display: grid; gap: var(--step-2); cursor: pointer; text-align: left;
+  padding: var(--step-2); display: grid; gap: 2px; cursor: pointer; text-align: left;
 }
 .spot-card:hover { border-color: var(--accent); }
 .spot-card .rank-badge {
@@ -83,11 +83,11 @@ a { color: var(--accent); }
   font-family: var(--font-num); font-size: 13px; font-weight: 700;
 }
 .spot-card:nth-child(1) .rank-badge { background: var(--gold); }
-.spot-card b { font-size: 15px; line-height: 1.25; }
-.spot-card .implied { font-family: var(--font-num); font-size: 15px; font-weight: 700; color: var(--accent); }
-.spot-card .sub { font-size: 12px; }
+.spot-card b { font-size: 13px; line-height: 1.2; }
+.spot-card .implied { font-family: var(--font-num); font-size: 13px; font-weight: 700; color: var(--accent); }
+.spot-card .sub { font-size: 11px; }
 
-.controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--step-3); padding: var(--step-4) 0; border-top: 1px solid var(--border); }
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--step-3); padding: var(--step-2) 0; border-top: 1px solid var(--border); }
 .field { display: grid; gap: var(--step-1); }
 .field label { color: var(--muted); font-size: 12px; }
 .field input, .field select {
@@ -102,8 +102,8 @@ a { color: var(--accent); }
 
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
 .table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { padding: var(--step-3) var(--step-3); border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 6px var(--step-3); border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
 th { color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
 th button { display: inline-flex; align-items: center; gap: var(--step-1); border: 0; background: none; padding: 0; color: inherit; font: inherit; }
 th button:hover { color: var(--ink); }
