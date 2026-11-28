@@ -1,4 +1,4 @@
-// Token Radar, radar-2 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
+// Token Radar, radar-3 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
 // and renders the ranked board, a Top 10 spotlight, a filterable table, a per-protocol detail
 // drawer with the model's own inputs and the protocol's farm plan, and the calibration table.
 // No network: every byte it shows is in data.js.
@@ -62,8 +62,48 @@
   }
 
   // The farm plan is the same derivation main.ts writes to board.json: category, chains, TVL and
-  // age decide the primary action, the second action, the capital, the hold and every cost and
-  // time. Seven steps, no name is special-cased.
+  // age decide the primary action, the second action, the weekly action, the capital, the hold
+  // and every cost and time. Seven steps, no name is special-cased.
+  function weeklyAction(p, chain) {
+    var c = (p.category || '').toLowerCase();
+    var name = p.name;
+    if (c.indexOf('risk curator') >= 0 || c.indexOf('allocator') >= 0 || c.indexOf('curator') >= 0) return 'Each week, reallocate a small share between the ' + name + ' vaults or vote once on a new vault strategy.';
+    if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return 'Each week, borrow a small amount against the supply on ' + name + ' and repay it, or top up the supply.';
+    if (c.indexOf('dex') >= 0 || c.indexOf('yield') >= 0 || c.indexOf('leveraged farm') >= 0 || c.indexOf('liquidity manager') >= 0 || c.indexOf('aggregator') >= 0) return 'Each week, swap a small amount through ' + name + ' or add a little more liquidity to its main pool on ' + chain + '.';
+    if (c.indexOf('rwa') >= 0) return 'Each week, claim the yield the ' + name + ' asset accrues and hold the payout in the same asset.';
+    if (c.indexOf('perpetual') >= 0 || c.indexOf('derivative') >= 0 || c.indexOf('basis') >= 0) return 'Each week, open and close one small hedged trade on ' + name + ' and keep the margin topped up.';
+    if (c.indexOf('staking') >= 0 || c.indexOf('restak') >= 0) return 'Each week, restake the rewards ' + name + ' pays so the receipt token keeps compounding.';
+    if (c.indexOf('bridge') >= 0 || c.indexOf('cross chain') >= 0) return 'Each week, bridge a small amount through ' + name + ' and back to record a round trip.';
+    if (c.indexOf('prediction') >= 0) return 'Each week, settle one market on ' + name + ' and place a new position on a different market.';
+    if (c.indexOf('stable') >= 0) return 'Each week, swap a small amount of the stable asset through ' + name + ' and hold the other side.';
+    if (c.indexOf('insurance') >= 0) return 'Each week, check the ' + name + ' policy is live and its cover still matches the position.';
+    if (c.indexOf('payment') >= 0) return 'Each week, pay one small invoice through ' + name + ' and save the receipt.';
+    if (c.indexOf('governance') >= 0 || c.indexOf('chain') >= 0) return "Each week, vote or delegate once in " + name + "'s governance with the position you opened.";
+    return "Each week, use " + name + "'s core feature once, for a small amount, and keep the receipt.";
+  }
+  function unwindAction(p) {
+    var c = (p.category || '').toLowerCase();
+    var name = p.name;
+    if (c.indexOf('risk curator') >= 0 || c.indexOf('allocator') >= 0 || c.indexOf('curator') >= 0) return 'close the second vault first, then redeem the main vault shares back to USDC';
+    if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return 'repay any borrow first, then withdraw the supply back to the wallet';
+    if (c.indexOf('dex') >= 0 || c.indexOf('yield') >= 0 || c.indexOf('leveraged farm') >= 0 || c.indexOf('liquidity manager') >= 0 || c.indexOf('aggregator') >= 0) return 'unstake the liquidity receipt first, then remove the liquidity and keep the pool tokens';
+    if (c.indexOf('rwa') >= 0) return 'close any collateral loan first, then redeem the yield-bearing asset back to USDC';
+    if (c.indexOf('perpetual') >= 0 || c.indexOf('derivative') >= 0 || c.indexOf('basis') >= 0) return 'close the open trade first, then withdraw the margin back to the wallet';
+    if (c.indexOf('staking') >= 0 || c.indexOf('restak') >= 0) return 'unstake the restaking position first, then unstake the receipt token and claim the staking asset';
+    if (c.indexOf('bridge') >= 0 || c.indexOf('cross chain') >= 0) return 'bring any bridged funds back through ' + name + ' first, then close the app position';
+    if (c.indexOf('prediction') >= 0) return 'settle every open market first, then withdraw the remaining funds';
+    if (c.indexOf('stable') >= 0) return 'swap the stable asset back to USDC first, then withdraw from ' + name;
+    if (c.indexOf('insurance') >= 0) return 'close any open claim check first, then withdraw the funds and let the cover end';
+    if (c.indexOf('payment') >= 0) return 'settle any pending invoice first, then withdraw the remaining balance';
+    if (c.indexOf('governance') >= 0 || c.indexOf('chain') >= 0) return 'undelegate or close the governance vote first, then withdraw the main deposit';
+    return 'close the second feature first, then withdraw the main position';
+  }
+  function tierLabel(p) {
+    if (p.tvl_usd >= 5e9) return 'a top-tier TVL above $5B';
+    if (p.tvl_usd >= 1e9) return 'a TVL above $1B';
+    if (p.tvl_usd >= 1e8) return 'a TVL above $100M';
+    return 'a smaller TVL below $100M';
+  }
   function chainOf(p) { return p.chains && p.chains.length > 0 ? p.chains[0] : 'its main chain'; }
   function capitalFor(p) {
     if (p.tvl_usd >= 5e9) return 250;
@@ -128,10 +168,10 @@
       { text: 'Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.', cost: 'under $3 of gas for the first transaction', time: '5 minutes' },
       { text: primaryAction(p, capital, chain), cost: '$' + capital + ' of capital and about $' + gas + ' of gas', time: '15 minutes to set up' },
       { text: secondAction(p, capital, chain), cost: 'about $' + small + ' of capital and about $2 of gas', time: '10 minutes' },
-      { text: 'Make one qualifying action each week on ' + p.name + ', such as a deposit, a borrow, a swap or a vote.', cost: 'about $2 of gas a week', time: '10 minutes a week' },
-      { text: 'Hold the position for at least ' + hold + ' days so the activity is counted in more than one snapshot.', cost: 'the $' + capital + ' stays in the position', time: hold + ' days' },
+      { text: weeklyAction(p, chain), cost: 'about $2 of gas a week', time: '10 minutes a week' },
+      { text: 'Hold the position for at least ' + hold + ' days — ' + p.name + ' has been listed ' + (p.age_days === null || p.age_days === undefined ? 'for an unknown number of days' : p.age_days + ' days') + ' and holds ' + tierLabel(p) + ', so a ' + hold + '-day hold is what a $' + capital + ' position needs to count in more than one snapshot.', cost: 'the $' + capital + ' stays in the position', time: hold + ' days' },
       { text: "Before you claim anything, open " + p.name + "'s own points or rewards page from its official site and claim only from the link it publishes.", cost: 'no fee to check, and never pay to claim', time: '10 minutes' },
-      { text: 'Write the wallet, the dates and every transaction in a farm log, then unwind in reverse: close the second action first, withdraw the main position, and check the wallet balance matches the log.', cost: 'about $3 of gas to exit', time: '15 minutes to unwind' }
+      { text: 'Write the wallet, the dates and every transaction in a farm log, then unwind in reverse: ' + unwindAction(p) + ', and check the wallet balance matches the log.', cost: 'about $3 of gas to exit', time: '15 minutes to unwind' }
     ].map(stepText);
   }
 
@@ -372,6 +412,25 @@
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
 
+  // The live-peer comparison for one row: how many live-token protocols in its category the
+  // multiple comes from, or the global multiple when the category has no live peer yet.
+  function peerInfo(row) {
+    if (row.peer_count !== null && row.peer_count !== undefined && row.peer_multiple !== null && row.peer_multiple !== undefined) {
+      return { multiple: row.peer_multiple, count: row.peer_count };
+    }
+    var cal = DATA.calibration || { global_multiple: DATA.model.base_multiple, categories: [] };
+    var found = null;
+    (cal.categories || []).forEach(function (c) { if (c.category === (row.category || 'Other')) found = c; });
+    if (found) return { multiple: found.multiple, count: found.peers };
+    return { multiple: cal.global_multiple, count: 0 };
+  }
+  function peerLine(row) {
+    var peer = peerInfo(row);
+    var cat = row.category || 'Other';
+    if (peer.count > 0) return 'Live peers: ' + (peer.count === 1 ? '1 live-token protocol' : peer.count + ' live-token protocols') + ' in ' + cat + ', median mcap/TVL ' + peer.multiple + ' — that is the multiple this row uses.';
+    return 'Live peers: no live-token protocol in ' + cat + ' yet, so this row uses the global multiple ' + peer.multiple + ' instead.';
+  }
+
   function openDetail(slug) {
     var row = DATA.rows.filter(function (r) { return r.slug === slug; })[0];
     if (!row) return;
@@ -399,6 +458,7 @@
         el('div', null, el('span', { text: 'Breadth multiplier' }), el('b', { class: 'num', text: String(row.breadth_multiplier) })),
         el('div', null, el('span', { text: 'Implied value' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) }))
       ),
+      el('p', { class: 'sub', text: peerLine(row) }),
       el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(impliedOf(row, DATA.model)) + (impliedOf(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' This is an estimate, not a price.' })
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
