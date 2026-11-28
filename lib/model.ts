@@ -1,4 +1,4 @@
-// The token radar's model, radar-4: one snapshot of the protocol universe in, one ranked board out.
+// The token radar's model, radar-5: one snapshot of the protocol universe in, one ranked board out.
 //
 // The board covers every slug in the snapshot's watchlist (the floor, never a ceiling) and adds
 // pre-token protocols below the watchlist floor: the early rows the radar exists to find. A protocol
@@ -13,7 +13,15 @@
 //   category multiple = median(mcap_usd / tvl_usd) of the live-token protocols in the same
 //                         category, shrunk toward the global median when peers are few:
 //                         5+ peers: the category median; 3-4 peers: half category, half
-//                         global; fewer than 3: the global median. Clamped to [0.05, 0.80].
+//                         global. Categories with only 1-2 peers get a thin branch instead of
+//                         being discarded: each peer ratio is first capped at 1.0 (a token's
+//                         market cap cannot credibly exceed the TVL slice it prices), then the
+//                         capped median is blended toward the global median with weight
+//                         n / (n + 10) — about 9% for one peer, 17% for two — so a single
+//                         small-TVL peer can nudge its category, never reprice it. Clamped to
+//                         [0.05, 0.80]. Note: Onchain Capital Allocator has only 2 live peers
+//                         (Grove Finance 0.006, Concrete 0.019), so Veda and Upshift use the
+//                         thin branch, not the stepped rule.
 //   base          = tvl_usd x categoryMultiple
 //   growth        = clamp(change_7d, -60, 120) per cent
 //   growthMult    = 1 + (growth / 100) x 0.6
@@ -82,7 +90,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-4';
+export const MODEL_VERSION = 'radar-5';
 
 /** How many pre-token protocols below the watchlist floor the early radar carries, by TVL.
  * This is a cap, not a promise: the snapshot holds only 186 rankable pre-token protocols
@@ -216,9 +224,17 @@ function median(sorted: number[]): number {
  * Calibrate the category multiples from the snapshot's own live-token protocols.
  * A live peer is a protocol that records a token (market cap and CoinGecko id) on positive TVL.
  * Its ratio mcap_usd / tvl_usd is what the market already pays per dollar of TVL. The global
- * multiple is the median over all peers; each category's multiple is its own median, shrunk
- * toward the global one when the category has few peers, then clamped to [0.05, 0.80] so one
- * outlier category cannot dominate the board.
+ * multiple is the median over all peers, from uncapped ratios; each category's multiple is its
+ * own median, shrunk toward the global one when the category has few peers, then clamped to
+ * [0.05, 0.80] so one outlier category cannot dominate the board. The stepped rule covers
+ * categories with 3 or more peers (5+: the category median; 3-4: half category, half global).
+ * A category with only 1-2 peers uses a thin branch instead of being thrown away: its peer
+ * ratios are first capped at 1.0 — a single small-TVL peer with a ratio of 400 cannot speak
+ * for a billion-dollar category — and the capped median is blended toward the uncapped global
+ * median with weight n / (n + 10), about 9% for one peer and 17% for two, so the peer nudges
+ * the multiple instead of setting it. Onchain Capital Allocator is such a thin category: its
+ * only live peers are Grove Finance (0.006) and Concrete (0.019), so Veda and Upshift are
+ * scored on the thin branch.
  */
 export function calibrate(protocols: SnapshotProtocol[], model: ModelConstants = MODEL): Calibration {
   const peers = protocols.filter(
@@ -240,7 +256,14 @@ export function calibrate(protocols: SnapshotProtocol[], model: ModelConstants =
       let multiple: number;
       if (sorted.length >= 5) multiple = cat;
       else if (sorted.length >= 3) multiple = 0.5 * cat + 0.5 * global;
-      else multiple = global;
+      else {
+        // Thin branch: 1-2 peers only. Cap each peer ratio at 1.0 first, then blend the
+        // capped median toward the uncapped global median with weight n / (n + 10).
+        const capped = sorted.map((r) => Math.min(r, 1.0));
+        const thinMedian = median(capped);
+        const w = sorted.length / (sorted.length + 10);
+        multiple = w * thinMedian + (1 - w) * global;
+      }
       multiple = Math.min(model.multiple_cap, Math.max(model.multiple_floor, multiple));
       return { category, multiple: Math.round(multiple * 1e4) / 1e4, peers: sorted.length };
     })
