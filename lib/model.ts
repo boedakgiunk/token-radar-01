@@ -82,7 +82,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-2';
+export const MODEL_VERSION = 'radar-3';
 
 /** How many pre-token protocols below the watchlist floor the early radar carries, by TVL.
  * This is a cap, not a promise: the snapshot holds only 186 rankable pre-token protocols
@@ -159,6 +159,8 @@ export interface RadarRow {
   maturity_multiplier: number;
   category_multiple: number;
   breadth_multiplier: number;
+  peer_multiple: number;
+  peer_count: number;
 }
 
 /** A live-token protocol: it already trades, so the board shows the market's own value, not a model's. */
@@ -467,11 +469,82 @@ function secondAction(p: SnapshotProtocol, capital: number, chain: string): stri
   return `Use ${name}'s second core feature once, for $${small}, and keep the receipt.`;
 }
 
+/** The category's weekly qualifying action: what a farmer does every week to stay counted. */
+function weeklyAction(p: SnapshotProtocol, chain: string): string {
+  const c = (p.category ?? '').toLowerCase();
+  const name = p.name;
+  if (c.includes('risk curator') || c.includes('allocator') || c.includes('curator'))
+    return `Each week, reallocate a small share between the ${name} vaults or vote once on a new vault strategy.`;
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral'))
+    return `Each week, borrow a small amount against the supply on ${name} and repay it, or top up the supply.`;
+  if (c.includes('dex') || c.includes('yield') || c.includes('leveraged farm') || c.includes('liquidity manager') || c.includes('aggregator'))
+    return `Each week, swap a small amount through ${name} or add a little more liquidity to its main pool on ${chain}.`;
+  if (c.includes('rwa'))
+    return `Each week, claim the yield the ${name} asset accrues and hold the payout in the same asset.`;
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis'))
+    return `Each week, open and close one small hedged trade on ${name} and keep the margin topped up.`;
+  if (c.includes('staking') || c.includes('restak'))
+    return `Each week, restake the rewards ${name} pays so the receipt token keeps compounding.`;
+  if (c.includes('bridge') || c.includes('cross chain'))
+    return `Each week, bridge a small amount through ${name} and back to record a round trip.`;
+  if (c.includes('prediction'))
+    return `Each week, settle one market on ${name} and place a new position on a different market.`;
+  if (c.includes('stable'))
+    return `Each week, swap a small amount of the stable asset through ${name} and hold the other side.`;
+  if (c.includes('insurance'))
+    return `Each week, check the ${name} policy is live and its cover still matches the position.`;
+  if (c.includes('payment'))
+    return `Each week, pay one small invoice through ${name} and save the receipt.`;
+  if (c.includes('governance') || c.includes('chain'))
+    return `Each week, vote or delegate once in ${name}'s governance with the position you opened.`;
+  return `Each week, use ${name}'s core feature once, for a small amount, and keep the receipt.`;
+}
+
+/** How to unwind, in the category's own terms: the second action closes first, then the main position. */
+function unwindAction(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  const name = p.name;
+  if (c.includes('risk curator') || c.includes('allocator') || c.includes('curator'))
+    return `close the second vault first, then redeem the main vault shares back to USDC`;
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral'))
+    return `repay any borrow first, then withdraw the supply back to the wallet`;
+  if (c.includes('dex') || c.includes('yield') || c.includes('leveraged farm') || c.includes('liquidity manager') || c.includes('aggregator'))
+    return `unstake the liquidity receipt first, then remove the liquidity and keep the pool tokens`;
+  if (c.includes('rwa'))
+    return `close any collateral loan first, then redeem the yield-bearing asset back to USDC`;
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis'))
+    return `close the open trade first, then withdraw the margin back to the wallet`;
+  if (c.includes('staking') || c.includes('restak'))
+    return `unstake the restaking position first, then unstake the receipt token and claim the staking asset`;
+  if (c.includes('bridge') || c.includes('cross chain'))
+    return `bring any bridged funds back through ${name} first, then close the app position`;
+  if (c.includes('prediction'))
+    return `settle every open market first, then withdraw the remaining funds`;
+  if (c.includes('stable'))
+    return `swap the stable asset back to USDC first, then withdraw from ${name}`;
+  if (c.includes('insurance'))
+    return `close any open claim check first, then withdraw the funds and let the cover end`;
+  if (c.includes('payment'))
+    return `settle any pending invoice first, then withdraw the remaining balance`;
+  if (c.includes('governance') || c.includes('chain'))
+    return `undelegate or close the governance vote first, then withdraw the main deposit`;
+  return `close the second feature first, then withdraw the main position`;
+}
+
+/** The protocol's TVL tier, in words, for the hold rationale. */
+function tierLabel(p: SnapshotProtocol): string {
+  if (p.tvl_usd >= 5_000_000_000) return 'a top-tier TVL above $5B';
+  if (p.tvl_usd >= 1_000_000_000) return 'a TVL above $1B';
+  if (p.tvl_usd >= 100_000_000) return 'a TVL above $100M';
+  return 'a smaller TVL below $100M';
+}
+
 /**
  * A protocol's farm plan: seven steps, each an action with a cost and a time. The plan is derived
  * from the protocol's own record (category, chains, TVL, age), never from a hand-written list of
- * names. Step 2 is the category's primary action, step 3 its complementary second action, and
- * step 7 tells the farmer how to unwind safely instead of leaving them stuck.
+ * names. Step 2 is the category's primary action, step 3 its complementary second action, step 4
+ * its weekly action, step 5 the hold with its age and TVL reason, and step 7 tells the farmer
+ * how to unwind in the category's own terms instead of leaving them stuck.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
@@ -495,12 +568,12 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '10 minutes',
     },
     {
-      text: `Make one qualifying action each week on ${p.name}, such as a deposit, a borrow, a swap or a vote.`,
+      text: weeklyAction(p, chain),
       cost: 'about $2 of gas a week',
       time: '10 minutes a week',
     },
     {
-      text: `Hold the position for at least ${hold} days so the activity is counted in more than one snapshot.`,
+      text: `Hold the position for at least ${hold} days — ${p.name} has been listed ${age === null ? 'for an unknown number of days' : `${age} days`} and holds ${tierLabel(p)}, so a ${hold}-day hold is what a $${capital} position needs to count in more than one snapshot.`,
       cost: `the $${capital} stays in the position`,
       time: `${hold} days`,
     },
@@ -510,7 +583,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '10 minutes',
     },
     {
-      text: `Write the wallet, the dates and every transaction in a farm log, then unwind in reverse: close the second action first, withdraw the main position, and check the wallet balance matches the log.`,
+      text: `Write the wallet, the dates and every transaction in a farm log, then unwind in reverse: ${unwindAction(p)}, and check the wallet balance matches the log.`,
       cost: 'about $3 of gas to exit',
       time: '15 minutes to unwind',
     },
@@ -535,7 +608,9 @@ export function liveRows(snapshot: Snapshot): LiveRow[] {
 }
 
 /** A board row's compact form for data.js, with the farm plan generated in the page. */
-export function radarRow(row: BoardRow): RadarRow {
+export function radarRow(row: BoardRow, calibration?: Calibration): RadarRow {
+  const key = row.category ?? 'Other';
+  const peer = calibration?.categories.find((c) => c.category === key);
   return {
     rank: row.rank,
     slug: row.slug,
@@ -552,6 +627,8 @@ export function radarRow(row: BoardRow): RadarRow {
     maturity_multiplier: row.model.maturity_multiplier,
     category_multiple: row.model.base_multiple,
     breadth_multiplier: row.model.breadth_multiplier,
+    peer_multiple: peer ? peer.multiple : calibration?.global_multiple ?? row.model.base_multiple,
+    peer_count: peer ? peer.peers : 0,
   };
 }
 
@@ -575,7 +652,7 @@ export function buildRadar(
     early_size: early,
     live_size: live.length,
     calibration,
-    rows: board.map(radarRow),
+    rows: board.map((r) => radarRow(r, calibration)),
     live,
   };
   return { board, radar };
