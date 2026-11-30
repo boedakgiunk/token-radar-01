@@ -1,11 +1,11 @@
-// The token radar's model, radar-8: one snapshot of the protocol universe in, one ranked board out.
+// The token radar's model, radar-9: one snapshot of the protocol universe in, one ranked board out.
 //
 // Radar-8 rebuilds the value model the way the top entries do, and fits everything from this
 // snapshot. The ranking is no longer radar-4's category multiples: those lose to a flat baseline
 // walk-forward (x5.51 against x5.25), which is why radar-7 sits below radar-4. Radar-8 prices
 // every pre-token protocol from a fitted size curve, multiplies by fitted token odds, and ranks
 // 192 rows: the 40 watchlist slugs, 133 early protocols below the floor, and 19 off-list
-// pre-token protocols above the floor that radar-4/7 left out. What radar-8 keeps from radar-7
+// pre-token protocols above the floor that radar-4/7 left out. What radar-9 keeps from radar-8
 // is the presentation: farm verdicts as economics, the 758-protocol ledger, ranges from
 // leave-one-out residuals, and the held-out tables — now with every tested term reported,
 // kept or not.
@@ -62,12 +62,20 @@
 //     (Mezo Earn is kin and still ranked). No parent discount is applied anywhere: Sentora
 //     Curator has no parent in the snapshot, and a factor from outside the snapshot is
 //     forbidden by the brief. Every rankable protocol is ranked, above the floor or below
-//     it: the 19 off-list rows above the floor are new in radar-8, and the ledger proves
+//     it: the 19 off-list rows above the floor, and the ledger proves
 //     no rankable above-floor protocol is left out.
 //   FARM VERDICTS are economics, not slogans. Every row carries a best deposit from the
 //     grid $1,000-$25,000: the smallest deposit whose net beats the 4% T-bill and pays at
-//     least $25 an hour, else the deposit with the best net per hour. Expected drop =
-//     implied value x 7.0% drop share x deposit / (TVL + deposit); fees = 10 transactions
+//     least $25 an hour, else the deposit with the best net per hour. The expected drop is
+//     shared by dollar-days, not by one TVL snapshot: drop = implied value x 7.0% drop
+//     share x (deposit x hold) / (TVL x (hold + age/2)). The age/2 is the linear-growth
+//     assumption — a protocol's TVL is taken to have grown roughly linearly from listing,
+//     so its average TVL over its life is about half today's, and a 30-day deposit on a
+//     1.7-year-old protocol earns about a tenth of what the same deposit earns on a
+//     month-old one. Radar-8 priced the same deposit as if it had been there the whole
+//     life, which overstated old protocols' drops up to 32x and put 113 rows on FARM;
+//     the dollar-days rule puts 10 on FARM. Fees = the plan's own transactions — setup,
+//     approve, deposit, second action, claim and exit (6) plus one a week over the hold —
 //     at $3.20 on Ethereum, $0.50 on any other first chain; capital charge 2% a year,
 //     T-bill 4% a year over the hold; hands-on hours = 65 minutes of setup plus 10 minutes
 //     a week over the hold. FARM when the net beats the T-bill and pays at least $25 an
@@ -141,8 +149,8 @@ export interface ModelConstants {
   range_p90: number;
   /** Share of the implied value a farmer's deposit can expect as a drop. */
   drop_share: number;
-  /** Transactions a farm plan spends. */
-  farm_transactions: number;
+  /** Fixed transactions a farm plan spends (setup, approve, deposit, second action, claim, exit); one more per week over the hold. */
+  farm_fixed_transactions: number;
   /** Gas per transaction when the first chain is Ethereum, in dollars. */
   gas_ethereum_usd: number;
   /** Gas per transaction on any other first chain, in dollars. */
@@ -176,7 +184,7 @@ export const MODEL: ModelConstants = {
   range_p10: 0.07,
   range_p90: 8.86,
   drop_share: 0.07,
-  farm_transactions: 10,
+  farm_fixed_transactions: 6,
   gas_ethereum_usd: 3.2,
   gas_other_usd: 0.5,
   capital_charge_rate: 0.02,
@@ -186,7 +194,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-8';
+export const MODEL_VERSION = 'radar-9';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -342,6 +350,8 @@ export interface FarmEconomics {
   deposit_usd: number;
   expected_drop_usd: number;
   fees_usd: number;
+  /** Transactions the fee total counts: the plan's fixed 6 plus one a week over the hold. */
+  transactions: number;
   capital_charge_usd: number;
   tbill_usd: number;
   net_usd: number;
@@ -431,6 +441,7 @@ export interface RadarRow {
   deposit_usd: number;
   expected_drop_usd: number;
   fees_usd: number;
+  farm_transactions: number;
   capital_charge_usd: number;
   tbill_usd: number;
   net_usd: number;
@@ -908,21 +919,32 @@ function economicsAt(
 ): {
   drop: number;
   fees: number;
+  transactions: number;
   capitalCharge: number;
   tbill: number;
   net: number;
   hours: number;
   netPerHour: number;
 } {
-  const drop = (implied * model.drop_share * deposit) / (p.tvl_usd + deposit);
-  const gas = p.chains.length > 0 && p.chains[0] === 'Ethereum' ? model.gas_ethereum_usd : model.gas_other_usd;
-  const fees = model.farm_transactions * gas;
   const hold = holdDaysFor(age);
+  // The drop is shared by dollar-days: the farmer's deposit x hold over the protocol's
+  // counted dollar-days, TVL x (hold + age/2). The age/2 is the linear-growth assumption:
+  // TVL is taken to have grown roughly linearly from listing, so the average TVL over
+  // its life is about half today's. An unknown age reads as a year old.
+  const countedAge = age ?? model.unknown_age_days;
+  const drop =
+    (implied * model.drop_share * (deposit * hold)) /
+    (p.tvl_usd * (hold + countedAge / 2));
+  const gas = p.chains.length > 0 && p.chains[0] === 'Ethereum' ? model.gas_ethereum_usd : model.gas_other_usd;
+  // The plan's own transactions: setup, approve, deposit, second action, claim and exit,
+  // plus one a week over the hold.
+  const transactions = model.farm_fixed_transactions + Math.floor(hold / 7);
+  const fees = transactions * gas;
   const capitalCharge = (model.capital_charge_rate * deposit * hold) / 365;
   const tbill = (model.tbill_rate * deposit * hold) / 365;
   const net = drop - fees - capitalCharge;
   const hours = 65 / 60 + (hold / 7) * (10 / 60);
-  return { drop, fees, capitalCharge, tbill, net, hours, netPerHour: net / hours };
+  return { drop, fees, transactions, capitalCharge, tbill, net, hours, netPerHour: net / hours };
 }
 
 /**
@@ -968,6 +990,7 @@ export function farmEconomics(
     deposit_usd: bestDeposit,
     expected_drop_usd: Math.round(best.drop * 100) / 100,
     fees_usd: Math.round(best.fees * 100) / 100,
+    transactions: best.transactions,
     capital_charge_usd: Math.round(best.capitalCharge * 100) / 100,
     tbill_usd: Math.round(best.tbill * 100) / 100,
     net_usd: Math.round(best.net * 100) / 100,
@@ -1165,6 +1188,7 @@ export function radarRow(row: BoardRow): RadarRow {
     deposit_usd: row.farm.deposit_usd,
     expected_drop_usd: row.farm.expected_drop_usd,
     fees_usd: row.farm.fees_usd,
+    farm_transactions: row.farm.transactions,
     capital_charge_usd: row.farm.capital_charge_usd,
     tbill_usd: row.farm.tbill_usd,
     net_usd: row.farm.net_usd,
