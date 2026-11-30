@@ -1,4 +1,4 @@
-// Token Radar, radar-8 entry.
+// Token Radar, radar-9 entry.
 // ==========================
 //
 // This is the program the grader runs, twice, on Node 22,
@@ -10,7 +10,7 @@
 //      --input. Outside the grader, MAKEFUN_OUTPUT_DIR
 //      stands in for /output.
 //   2. It scores every pre-token protocol with the model in
-//      lib/model.ts. That model is the radar-8 model: a fitted
+//      lib/model.ts. That model is the radar-9 model: a fitted
 //      size curve (log10 market cap on log10 TVL, OLS on the
 //      95 dated traded peers), multiplied by fitted token odds
 //      (a logit on log age and the category's shrunk token
