@@ -1,4 +1,4 @@
-// Token Radar, radar-7 entry.
+// Token Radar, radar-8 entry.
 // ==========================
 //
 // This is the program the grader runs, twice, on Node 22,
@@ -10,22 +10,26 @@
 //      --input. Outside the grader, MAKEFUN_OUTPUT_DIR
 //      stands in for /output.
 //   2. It scores every pre-token protocol with the model in
-//      lib/model.ts. That model is the radar-7 model: radar-4's
-//      category multiples, calibrated on the live-token
-//      protocols in the same snapshot, adjusted for growth, for
-//      maturity and for chain breadth — with radar-6's
-//      presentation on top of the same values: a farm verdict
-//      from the net per hour against a T-bill, a ledger of all
-//      758 protocols, ranges from the multiples model's own
-//      leave-one-out residuals, and token odds shown as
-//      information only, never multiplied into the value.
+//      lib/model.ts. That model is the radar-8 model: a fitted
+//      size curve (log10 market cap on log10 TVL, OLS on the
+//      95 dated traded peers), multiplied by fitted token odds
+//      (a logit on log age and the category's shrunk token
+//      share), with a best-deposit farm verdict against a 4%
+//      T-bill, a ledger of all 758 protocols, ranges from the
+//      size curve's own leave-one-out residuals, and a held-out
+//      table of every term that was tested, kept or not. The
+//      board is 192 rows: the 40 watchlist slugs, 133 early
+//      protocols below the floor, and 19 off-list pre-token
+//      protocols above the floor.
 //   3. It writes the ranked board to /output/board.json and
 //      the dashboard data to /output/data.js.
 //   4. It copies this repository's dashboard/ and
 //      screenshots/ into /output, unchanged.
 //   5. It writes /output/dossier.json last, with the
 //      vendored make.fun library, so the judge can read
-//      the entry from one file.
+//      the entry from one file. Before that it stamps the
+//      dashboard data with this file's own sha256, so the
+//      page can show which program built it.
 //
 // The dashboard itself is a static page. It needs no
 // framework and no network: dashboard/index.html,
@@ -58,6 +62,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   boardIssue,
@@ -172,6 +177,10 @@ if (issue !== null) {
   process.exit(1);
 }
 
+// The checksum is this program: the dashboard shows it so the page and the program
+// that built it can be checked against each other.
+radar.main_checksum = createHash('sha256').update(readFileSync(join(repoRoot, 'main.ts'))).digest('hex');
+
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
 writeFileSync(join(outDir, 'data.js'), dataScript(radar));
@@ -235,7 +244,7 @@ process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ` +
     `${snapshot.watchlist.length} on the watchlist, ` +
     `${board.length} rows scored ` +
-    `(${radar.early_size} early, ${radar.live_size} live set aside)\n` +
+    `(${radar.early_size} early, ${radar.off_list_size} off-list, ${radar.live_size} live set aside)\n` +
     `token radar: wrote ${join(outDir, 'board.json')}, ` +
     `${join(outDir, 'data.js')}, ` +
     `${join(outDir, 'dashboard')} (3 files), ` +
