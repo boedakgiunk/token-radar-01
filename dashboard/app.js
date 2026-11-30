@@ -1,15 +1,13 @@
-// Token Radar, radar-8 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
+// Token Radar, radar-9 dashboard. It reads window.RADAR (written beside dashboard/ by main.ts)
 // and renders the ranked board, a Top 10 spotlight, a filterable table, a per-protocol detail
-// drawer with the model's own inputs, the nearest priced peers with their fitted value and miss,
-// the farm verdict with its best deposit and net grids, the sensitivity table, the tested-terms
-// table, the token-odds table and the 758-protocol ledger. No network: every byte it shows is in data.js.
+// drawer, and the model, odds and ledger panels. No network: every byte it shows is in data.js.
 (function () {
   'use strict';
 
   var DATA = window.RADAR;
   if (!DATA) return;
   var app = document.getElementById('board');
-  var state = { q: '', category: 'all', chain: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null };
+  var state = { q: '', category: 'all', chain: 'all', verdict: 'all', tab: 'pre-token', sort: 'implied', dir: -1, selected: null };
 
   var usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
   function fmtUsd(n) {
@@ -32,11 +30,9 @@
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
   }
-  // The model in one function, radar-8: the page recomputes a row from the snapshot figures and
+  // The model in one function, radar-9: the page recomputes a row from the snapshot figures and
   // checks the number board.json carries, so the page's code and the board's data are visibly the
-  // same arithmetic. Launch value is the fitted size curve read at the row's TVL; the odds are
-  // the fitted logit at the row's age and its stored category share, rounded to four decimals
-  // before the implied value is priced from them — exactly as main.ts does it.
+  // same arithmetic, exactly as main.ts does it.
   function impliedOf(row, model) {
     var launch = Math.pow(10, model.value_intercept + model.value_slope * Math.log10(row.tvl_usd));
     var odds = oddsOf(row, model);
@@ -75,9 +71,7 @@
     return node;
   }
 
-  // The farm plan is the same derivation main.ts writes to board.json: category, chains, TVL and
-  // age decide the primary action, the second action, the weekly action, the capital, the hold
-  // and every cost and time. Seven steps, no name is special-cased.
+  // The farm plan is the same derivation main.ts writes to board.json. Seven steps, no name is special-cased.
   function weeklyAction(p, chain) {
     var c = (p.category || '').toLowerCase();
     var name = p.name;
@@ -197,12 +191,17 @@
     if (params.get('p')) state.selected = params.get('p');
     if (params.get('category')) state.category = params.get('category');
     if (params.get('chain')) state.chain = params.get('chain');
+    if (params.get('verdict') === 'FARM' || params.get('verdict') === 'MARGINAL' || params.get('verdict') === 'SKIP') state.verdict = params.get('verdict');
+    var sorts = ['implied', 'name', 'tvl', 'growth', 'age', 'verdict', 'net', 'odds'];
+    if (params.get('sort') && sorts.indexOf(params.get('sort')) >= 0) { state.sort = params.get('sort'); state.dir = -1; }
   }
   function writeHash() {
     var params = new URLSearchParams();
     if (state.q) params.set('q', state.q);
     if (state.category !== 'all') params.set('category', state.category);
     if (state.chain !== 'all') params.set('chain', state.chain);
+    if (state.verdict !== 'all') params.set('verdict', state.verdict);
+    if (state.sort !== 'implied') params.set('sort', state.sort);
     if (state.selected) params.set('p', state.selected);
     var next = params.toString();
     if (next) window.history.replaceState(null, '', '#' + next);
@@ -214,6 +213,7 @@
     return DATA.rows.filter(function (r) {
       if (state.category !== 'all' && r.category !== state.category) return false;
       if (state.chain !== 'all' && !(r.chains || []).some(function (c) { return c === state.chain; })) return false;
+      if (state.verdict !== 'all' && r.verdict !== state.verdict) return false;
       if (!q) return true;
       var hay = [r.name, r.slug, r.category, (r.chains || []).join(' ')].join(' ').toLowerCase();
       return hay.indexOf(q) >= 0;
@@ -254,7 +254,7 @@
     return el('section', { class: 'lede' },
       el('div', null,
         el('h1', { text: DATA.watchlist_size + ' watchlist protocols, ranked by implied value' }),
-        el('p', { text: 'The watchlist is the floor: every protocol with at least $' + Math.round(DATA.floor_usd / 1e6) + 'M of TVL and no token on record. The radar adds ' + DATA.early_size + ' early protocols below that floor and ' + DATA.off_list_size + ' pre-token protocols above it that the watchlist missed. Implied value is a launch value from a fitted size curve — log10 market cap on log10 TVL, learned from the 95 dated tokens that already trade — multiplied by fitted token odds from a logit on age and category token share. A model, not a promise, and never a claim that a token will launch.' })
+        el('p', { text: 'The watchlist is the floor: every protocol with at least $' + Math.round(DATA.floor_usd / 1e6) + 'M of TVL and no token on record. The radar adds ' + DATA.early_size + ' early protocols below that floor and ' + DATA.off_list_size + ' pre-token ones above it that the watchlist missed. Implied value is a launch value from a fitted size curve, learned from the 95 dated tokens that already trade, times fitted token odds from a logit on age and category token share. A model, not a promise, and never a claim that a token will launch.' })
       ),
       el('div', { class: 'facts' },
         el('div', { class: 'fact' }, el('span', { text: 'Watchlist covered' }), el('b', { text: DATA.watchlist_size + ' / ' + DATA.watchlist_size })),
@@ -298,12 +298,18 @@
       chains.map(function (c) { return el('option', { value: c, text: c, selected: c === state.chain ? 'selected' : null }); })
     );
     chainSelect.addEventListener('change', function () { state.chain = chainSelect.value; writeHash(); render(); });
+    var verdictSelect = el('select', { id: 'verdict', 'aria-label': 'Filter by farm verdict' },
+      el('option', { value: 'all', text: 'All verdicts' }),
+      ['FARM', 'MARGINAL', 'SKIP'].map(function (v) { return el('option', { value: v, text: v, selected: v === state.verdict ? 'selected' : null }); })
+    );
+    verdictSelect.addEventListener('change', function () { state.verdict = verdictSelect.value; writeHash(); render(); });
     var pre = el('button', { type: 'button', 'aria-pressed': state.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'pre-token'; render(); } });
     var live = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: function () { state.tab = 'live'; render(); } });
     return el('div', { class: 'controls' },
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), select),
       el('div', { class: 'field' }, el('label', { for: 'chain', text: 'Chain' }), chainSelect),
+      el('div', { class: 'field' }, el('label', { for: 'verdict', text: 'Farm verdict' }), verdictSelect),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Token status' }), el('div', { class: 'tabs' }, pre, live)),
       el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' rows shown' : DATA.live.length + ' live-token protocols' })
     );
@@ -324,7 +330,7 @@
       return el('div', { class: 'panel' }, el('div', { class: 'empty' },
         el('h2', { text: 'No protocol matches that filter' }),
         el('p', { text: 'Clear the search or pick another category to see the board again.' }),
-        el('button', { class: 'button primary', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; state.chain = 'all'; writeHash(); render(); } })
+        el('button', { class: 'button primary', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; state.chain = 'all'; state.verdict = 'all'; writeHash(); render(); } })
       ));
     }
     var max = list[0].implied_value_usd || 1;
@@ -596,7 +602,98 @@
         el('div', null, el('span', { text: 'Bootstrap rank range (100 refits)' }), el('b', { class: 'num', text: '#' + row.rank_p10 + ' – #' + row.rank_p90 }))
       ),
       el('p', { class: 'sub', text: peerLine(row) }),
-      el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(impliedOf(row, DATA.model)) + (impliedOf(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' The token odds are the fitted logit’s record, not a forecast: DeFiLlama records no token for this protocol, which is not proof it has none. This is an estimate, not a price.' })
+      el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. The page recomputes this row as ' + fmtUsd(impliedOf(row, DATA.model)) + (impliedOf(row, DATA.model) === row.implied_value_usd ? ', the same number board.json carries.' : ', which differs from the board: the data would be stale.') + ' The token odds are the fitted logit’s record, not a forecast: no token on record is not proof it has none. This is an estimate, not a price.' })
+    ));
+    dialog.appendChild(el('section', { class: 'detail-section' },
+      el('h3', { text: 'Farm verdict: ' + row.verdict }),
+      el('div', { class: 'equation' },
+        el('div', null, el('span', { text: 'Best deposit ($1,000–$25,000 grid)' }), el('b', { class: 'num', text: fmtUsd(row.deposit_usd) })),
+        el('div', null, el('span', { text: 'Expected drop (7.0% share, by dollar-days)' }), el('b', { class: 'num', text: fmtUsd(row.expected_drop_usd) })),
+        el('div', null, el('span', { text: 'Fees (' + row.farm_transactions + ' transactions)' }), el('b', { class: 'num', text: fmtUsd(row.fees_usd) })),
+        el('div', null, el('span', { text: 'Capital charge (2% a year)' }), el('b', { class: 'num', text: fmtUsd(row.capital_charge_usd) })),
+        el('div', null, el('span', { text: 'Same deposit in a 4% T-bill' }), el('b', { class: 'num', text: fmtUsd(row.tbill_usd) })),
+        el('div', null, el('span', { text: 'Net of all costs' }), el('b', { class: 'num', text: fmtSigned(row.net_usd) })),
+        el('div', null, el('span', { text: 'Net per hour' }), el('b', { class: 'num', text: fmtSigned(row.net_per_hour_usd) + '/h' })),
+        el('div', null, el('span', { text: 'Exit rule: leave if TVL falls below' }), el('b', { class: 'num', text: fmtUsd(row.exit_tvl_usd) }))
+      ),
+      el('p', { class: 'sub', text: verdictText }),
+      el('p', { class: 'sub', text: 'The drop is shared by dollar-days: a 30-day deposit on a 1.7-year-old protocol earns about a tenth of what it earns on a month-old one, because its TVL is taken to have grown roughly linearly from listing.' })
+    ));
+    var planRows = steps.map(function (s) {
+      var at = s.indexOf(' Cost: ');
+      var action = at >= 0 ? s.slice(0, at) : s;
+      var tail = at >= 0 ? s.slice(at + 1) : '';
+      return el('li', null, el('b', { text: action + ' ' }), el('span', { class: 'cost', text: tail }));
+    });
+    dialog.appendChild(el('section', { class: 'detail-section' },
+      el('h3', { text: 'Farm plan' }),
+      el('ol', { class: 'steps' }, planRows)
+    ));
+    // Net per hour at every deposit in the grid and every drop share, at this row's
+    // fees and hold: the grid the best deposit was chosen from, so the choice can be checked.
+    // The same dollar-days drop as the model. The fee total is this row's, since fees
+    // depend on the hold and the chain, not on the deposit.
+    function netAt(deposit, share) {
+      var hold = holdDaysFor(row.age_days);
+      var age = row.age_days === null ? DATA.model.unknown_age_days : row.age_days;
+      var drop = (row.implied_value_usd * share * (deposit * hold)) / (row.tvl_usd * (hold + age / 2));
+      var charge = (DATA.model.capital_charge_rate * deposit * hold) / 365;
+      var net = drop - row.fees_usd - charge;
+      var hours = 65 / 60 + (hold / 7) * (10 / 60);
+      return net / hours;
+    }
+    var gridRows = DATA.model.deposit_grid_usd.map(function (dep) {
+      return el('tr', null,
+        el('td', { class: 'num', text: fmtUsd(dep) }),
+        [0.03, 0.07, 0.12].map(function (s) {
+          var v = netAt(dep, s);
+          return el('td', { class: 'num ' + (v >= 0 ? 'pos' : 'neg'), text: fmtSigned(v) + '/h' });
+        })
+      );
+    });
+    var weeksRows = [2, 4, 8, 12, 26].map(function (w) {
+      var hold = w * 7;
+      var age = row.age_days === null ? DATA.model.unknown_age_days : row.age_days;
+      var drop = (row.implied_value_usd * DATA.model.drop_share * (row.deposit_usd * hold)) / (row.tvl_usd * (hold + age / 2));
+      var gas = row.chains.length > 0 && row.chains[0] === 'Ethereum' ? DATA.model.gas_ethereum_usd : DATA.model.gas_other_usd;
+      var fees = (DATA.model.farm_fixed_transactions + Math.floor(hold / 7)) * gas;
+      var charge = (DATA.model.capital_charge_rate * row.deposit_usd * hold) / 365;
+      var net = drop - fees - charge;
+      var hours = 65 / 60 + (hold / 7) * (10 / 60);
+      return el('tr', null,
+        el('td', { class: 'num', text: w + ' weeks' }),
+        el('td', { class: 'num', text: fmtSigned(net) }),
+        el('td', { class: 'num ' + (net / hours >= 0 ? 'pos' : 'neg'), text: fmtSigned(net / hours) + '/h' })
+      );
+    });
+    dialog.appendChild(el('section', { class: 'detail-section' },
+      el('h3', { text: 'Net per hour by deposit and drop share' }),
+      el('p', { class: 'sub', text: 'The grid the best deposit was chosen from, at this row’s fees and hold. The deposit is the farm size; the drop share is what fraction of the implied value the drop pays.' }),
+      el('div', { class: 'table-wrap' },
+        el('table', { class: 'calib' },
+          el('thead', null, el('tr', null,
+            el('th', { scope: 'col', text: 'Deposit' }),
+            el('th', { scope: 'col', class: 'num', text: '3% drop' }),
+            el('th', { scope: 'col', class: 'num', text: '7% drop' }),
+            el('th', { scope: 'col', class: 'num', text: '12% drop' })
+          )),
+          el('tbody', null, gridRows)
+        )
+      )
+    ));
+    dialog.appendChild(el('section', { class: 'detail-section' },
+      el('h3', { text: 'Net by weeks held, at the best deposit' }),
+      el('p', { class: 'sub', text: 'The same deposit held longer: the drop grows with the hold — a longer hold earns more dollar-days — but so do the fees and the capital charge, so the net per hour rises first, then falls.' }),
+      el('div', { class: 'table-wrap' },
+        el('table', { class: 'calib' },
+          el('thead', null, el('tr', null,
+            el('th', { scope: 'col', text: 'Held' }),
+            el('th', { scope: 'col', class: 'num', text: 'Net' }),
+            el('th', { scope: 'col', class: 'num', text: 'Net / h' })
+          )),
+          el('tbody', null, weeksRows)
+        )
+      )
     ));
     var sens = row.sensitivity || { tvl_down30_usd: row.implied_value_usd, age_plus180_usd: row.implied_value_usd, growth_0_usd: row.implied_value_usd, growth_plus20_usd: row.implied_value_usd };
     var sensRows = [
@@ -642,89 +739,6 @@
           el('tbody', null, peerRows)
         )
       )
-    ));
-    dialog.appendChild(el('section', { class: 'detail-section' },
-      el('h3', { text: 'Farm verdict: ' + row.verdict }),
-      el('div', { class: 'equation' },
-        el('div', null, el('span', { text: 'Best deposit ($1,000–$25,000 grid)' }), el('b', { class: 'num', text: fmtUsd(row.deposit_usd) })),
-        el('div', null, el('span', { text: 'Expected drop (7.0% of implied value)' }), el('b', { class: 'num', text: fmtUsd(row.expected_drop_usd) })),
-        el('div', null, el('span', { text: 'Fees (10 transactions)' }), el('b', { class: 'num', text: fmtUsd(row.fees_usd) })),
-        el('div', null, el('span', { text: 'Capital charge (2% a year)' }), el('b', { class: 'num', text: fmtUsd(row.capital_charge_usd) })),
-        el('div', null, el('span', { text: 'Same deposit in a 4% T-bill' }), el('b', { class: 'num', text: fmtUsd(row.tbill_usd) })),
-        el('div', null, el('span', { text: 'Net of all costs' }), el('b', { class: 'num', text: fmtSigned(row.net_usd) })),
-        el('div', null, el('span', { text: 'Net per hour' }), el('b', { class: 'num', text: fmtSigned(row.net_per_hour_usd) + '/h' })),
-        el('div', null, el('span', { text: 'Exit rule: leave if TVL falls below' }), el('b', { class: 'num', text: fmtUsd(row.exit_tvl_usd) }))
-      ),
-      el('p', { class: 'sub', text: verdictText })
-    ));
-    // Net per hour at every deposit in the grid and every drop share, at this row's
-    // fees and hold: the grid the best deposit was chosen from, so the choice can be checked.
-    function netAt(deposit, share) {
-      var drop = (row.implied_value_usd * share * deposit) / (row.tvl_usd + deposit);
-      var hold = holdDaysFor(row.age_days);
-      var charge = (DATA.model.capital_charge_rate * deposit * hold) / 365;
-      var net = drop - row.fees_usd - charge;
-      var hours = 65 / 60 + (hold / 7) * (10 / 60);
-      return net / hours;
-    }
-    var gridRows = DATA.model.deposit_grid_usd.map(function (dep) {
-      return el('tr', null,
-        el('td', { class: 'num', text: fmtUsd(dep) }),
-        [0.03, 0.07, 0.12].map(function (s) {
-          var v = netAt(dep, s);
-          return el('td', { class: 'num ' + (v >= 0 ? 'pos' : 'neg'), text: fmtSigned(v) + '/h' });
-        })
-      );
-    });
-    var weeksRows = [2, 4, 8, 12, 26].map(function (w) {
-      var hold = w * 7;
-      var drop = (row.implied_value_usd * DATA.model.drop_share * row.deposit_usd) / (row.tvl_usd + row.deposit_usd);
-      var charge = (DATA.model.capital_charge_rate * row.deposit_usd * hold) / 365;
-      var net = drop - row.fees_usd - charge;
-      var hours = 65 / 60 + (hold / 7) * (10 / 60);
-      return el('tr', null,
-        el('td', { class: 'num', text: w + ' weeks' }),
-        el('td', { class: 'num', text: fmtSigned(net) }),
-        el('td', { class: 'num ' + (net / hours >= 0 ? 'pos' : 'neg'), text: fmtSigned(net / hours) + '/h' })
-      );
-    });
-    dialog.appendChild(el('section', { class: 'detail-section' },
-      el('h3', { text: 'Net per hour by deposit and drop share' }),
-      el('p', { class: 'sub', text: 'The grid the best deposit was chosen from, at this row’s fees and hold. The deposit is the farm size; the drop share is what fraction of the implied value the drop pays.' }),
-      el('div', { class: 'table-wrap' },
-        el('table', { class: 'calib' },
-          el('thead', null, el('tr', null,
-            el('th', { scope: 'col', text: 'Deposit' }),
-            el('th', { scope: 'col', class: 'num', text: '3% drop' }),
-            el('th', { scope: 'col', class: 'num', text: '7% drop' }),
-            el('th', { scope: 'col', class: 'num', text: '12% drop' })
-          )),
-          el('tbody', null, gridRows)
-        )
-      )
-    ));
-    dialog.appendChild(el('section', { class: 'detail-section' },
-      el('h3', { text: 'Net by weeks held, at the best deposit' }),
-      el('p', { class: 'sub', text: 'The same deposit held longer: the drop is paid once, so the capital charge grows with the hold and the net per hour falls.' }),
-      el('div', { class: 'table-wrap' },
-        el('table', { class: 'calib' },
-          el('thead', null, el('tr', null,
-            el('th', { scope: 'col', text: 'Held' }),
-            el('th', { scope: 'col', class: 'num', text: 'Net' }),
-            el('th', { scope: 'col', class: 'num', text: 'Net / h' })
-          )),
-          el('tbody', null, weeksRows)
-        )
-      )
-    ));
-    dialog.appendChild(el('section', { class: 'detail-section' },
-      el('h3', { text: 'Farm plan' }),
-      el('ol', { class: 'steps' }, steps.map(function (s) {
-        var at = s.indexOf(' Cost: ');
-        var action = at >= 0 ? s.slice(0, at) : s;
-        var tail = at >= 0 ? s.slice(at + 1) : '';
-        return el('li', null, el('b', { text: action }), el('span', { class: 'cost', text: tail }));
-      }))
     ));
     if (typeof dialog.showModal === 'function') {
       if (!dialog.open) dialog.showModal();
